@@ -6,7 +6,10 @@ html,
 body {
   margin: 0;
   height: 100%;
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    sans-serif;
 }
 
 #__next,
@@ -23,6 +26,37 @@ body {
   display: flex;
   flex-direction: column;
   gap: 1rem;
+}
+
+.session-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 0.9rem;
+}
+
+.session-bar select {
+  flex: 1;
+  min-width: 0;
+  max-width: 28rem;
+}
+
+.session-bar select,
+.session-bar button {
+  min-height: 36px;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  background: #fff;
+  color: #1e293b;
+  font: inherit;
+}
+
+.chat-error {
+  color: #9f1239;
+  margin: 0 0 0.5rem;
 }
 
 .message {

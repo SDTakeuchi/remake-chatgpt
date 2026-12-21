@@ -3,3 +3,6 @@ config/env.yaml
 
 # 依存は Docker 内でインストールするため、ローカルの node_modules は不要
 node_modules
+
+# Local SQLite files when running without Docker Compose
+backend/data/
