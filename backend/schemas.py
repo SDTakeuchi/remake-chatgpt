@@ -2,13 +2,12 @@
 
 from enum import Enum
 from typing import Annotated, TypeAlias
-from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints
 
-SessionID: TypeAlias = (
-    Annotated[str, StringConstraints(pattern=r"^[0-7][0-9A-HJKMNP-TV-Z]{25}$")] | UUID
-)
+SessionID: TypeAlias = Annotated[
+    str, StringConstraints(pattern=r"^[0-7][0-9A-HJKMNP-TV-Z]{25}$")
+]
 
 
 class ChatRole(str, Enum):
@@ -41,7 +40,7 @@ class SessionTurnRequest(BaseModel):
 
 
 class SessionSummary(BaseModel):
-    id: str
+    id: SessionID
     title: str
     version: int
     created_at: str

@@ -153,17 +153,27 @@ class SessionHTTPTests(unittest.TestCase):
             empty = client.post("/sessions", json={}).json()
             with closing(sqlite3.connect(Path(directory) / "chat.sqlite3")) as db, db:
                 db.execute(
-                    "UPDATE sessions SET id = ? WHERE id = ?", (legacy_id, empty["id"])
+                    """INSERT INTO sessions (id, title, version, created_at, updated_at)
+                       SELECT ?, title, version, created_at, updated_at
+                       FROM sessions WHERE id = ?""",
+                    (legacy_id, empty["id"]),
                 )
 
-            generate.side_effect = RuntimeError("title provider down")
             legacy_url = f"/sessions/{legacy_id}"
-            self.assertEqual(client.get(legacy_url).status_code, 200)
-            reply = client.post(
-                f"{legacy_url}/messages",
-                json={"content": "first", "expected_version": 0},
+            self.assertEqual(client.get(legacy_url).status_code, 422)
+            body = {"content": "first", "expected_version": 0}
+            self.assertEqual(
+                client.post(f"{legacy_url}/messages", json=body).status_code, 422
             )
+            self.assertEqual(
+                {session["id"] for session in client.get("/sessions").json()},
+                {created.json()["id"], empty["id"]},
+            )
+
+            generate.side_effect = RuntimeError("title provider down")
+            empty_url = f"/sessions/{empty['id']}"
+            reply = client.post(f"{empty_url}/messages", json=body)
             self.assertIn("data: [DONE]", reply.text)
-            saved = client.get(legacy_url).json()
+            saved = client.get(empty_url).json()
             self.assertEqual(saved["title"], empty["title"])
             self.assertEqual(saved["version"], 1)

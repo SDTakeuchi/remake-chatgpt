@@ -7,7 +7,6 @@ const BACKEND_URL =
   process.env.NEXT_PUBLIC_API_URL ||
   "http://localhost:3001";
 const ulid = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
-const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 async function forward(
   req: NextRequest,
@@ -24,7 +23,7 @@ async function forward(
   const isGet = req.method === "GET";
   if (
     parts.length &&
-    ((!ulid.test(parts[0]) && !uuid.test(parts[0])) ||
+    (!ulid.test(parts[0]) ||
       (isGet
         ? parts.length !== 1
         : parts.length !== 2 || parts[1] !== "messages"))

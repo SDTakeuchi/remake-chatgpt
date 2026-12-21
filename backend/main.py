@@ -127,7 +127,7 @@ def create_session(request: Request) -> SessionSummary:
 
 @app.get("/sessions/{session_id}")
 def get_session(request: Request, session_id: SessionID) -> SessionDetail:
-    session = request.app.state.sessions.get(str(session_id))
+    session = request.app.state.sessions.get(session_id)
     if session is None:
         raise HTTPException(status_code=404, detail="会話が見つかりません。")
     return session
@@ -141,7 +141,7 @@ async def add_turn(
     if not content:
         raise HTTPException(status_code=422, detail="メッセージを入力してください。")
     store: SessionStore = request.app.state.sessions
-    session = await run_in_threadpool(store.get, str(session_id))
+    session = await run_in_threadpool(store.get, session_id)
     if session is None:
         raise HTTPException(status_code=404, detail="会話が見つかりません。")
     if session.version != body.expected_version:
