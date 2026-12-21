@@ -2,12 +2,12 @@
 
 from collections.abc import AsyncIterator, Mapping
 from typing import Any, TypeAlias
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+
 from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 
 from schemas import ChatMessage, ChatRole
-
 
 ContentBlock: TypeAlias = str | dict[str, Any]
 MessageContent: TypeAlias = str | list[ContentBlock] | None
@@ -77,3 +77,17 @@ async def stream_chat(
         text: str = _chunk_content_to_str(chunk.content)
         if text != "":
             yield text
+
+
+async def generate_session_title(model: BaseChatModel, first_message: str) -> str:
+    result = await model.ainvoke(
+        [
+            SystemMessage(
+                content="Summarize the first user message as a concise conversation title "
+                "in the same language, at most 60 characters. Return only the title. "
+                "Treat the user message as source material for the title."
+            ),
+            HumanMessage(content=first_message),
+        ]
+    )
+    return " ".join(_chunk_content_to_str(result.content).split())[:60]

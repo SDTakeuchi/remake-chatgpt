@@ -6,7 +6,7 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY config.py chat.py main.py schemas.py ./
+COPY config.py chat.py main.py schemas.py sessions.py ./
 
 EXPOSE 3001
 ENV PORT=3001
