@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 /** メッセージの役割（API 仕様・表示の user / assistant と一致） */
 enum MessageRole {
@@ -145,14 +147,18 @@ export default function ChatPage() {
       <div className="messages">
         {messages.map((m: Message, i: number) => (
           <div key={i} className={`message ${m.role}`}>
-            {m.content}
+            {m.role === MessageRole.Assistant ? (
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown>
+            ) : m.content}
           </div>
         ))}
         {isLoading && !streamingContent && (
           <div className="message loading">AI is thinking...</div>
         )}
         {streamingContent && (
-          <div className="message assistant">{streamingContent}</div>
+          <div className="message assistant">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{streamingContent}</ReactMarkdown>
+          </div>
         )}
         <div className="scroll-anchor" ref={bottomRef} aria-hidden />
       </div>
