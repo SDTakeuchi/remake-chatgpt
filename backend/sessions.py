@@ -76,10 +76,8 @@ class SessionStore:
 
     def list(self) -> list[SessionSummary]:
         with closing(self._connect()) as db:
-            # Earlier builds stored UUIDs with hyphens. Keep those rows off the list.
             rows = db.execute(
-                """SELECT * FROM sessions WHERE length(id) = 26
-                   ORDER BY updated_at DESC, id DESC"""
+                "SELECT * FROM sessions ORDER BY updated_at DESC, id DESC"
             )
             return [SessionSummary(**dict(row)) for row in rows]
 
