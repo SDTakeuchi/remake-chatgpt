@@ -4,7 +4,8 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
-from uuid import uuid4
+
+from ulid import ULID
 
 from schemas import ChatMessage, SessionDetail, SessionSummary
 
@@ -59,7 +60,7 @@ class SessionStore:
     def create(self) -> SessionSummary:
         now = self._timestamp()
         session = SessionSummary(
-            id=str(uuid4()),
+            id=str(ULID()),
             title="新しい会話",
             version=0,
             created_at=now,
@@ -99,14 +100,20 @@ class SessionStore:
             )
 
     def append_turn(
-        self, session_id: str, expected_version: int, user: str, assistant: str
+        self,
+        session_id: str,
+        expected_version: int,
+        user: str,
+        assistant: str,
+        *,
+        title: str | None = None,
     ) -> None:
-        title = " ".join(user.split())[:60]
         with closing(self._connect()) as db, db:
             updated = db.execute(
                 """UPDATE sessions
                    SET version = version + 1, updated_at = ?,
-                       title = CASE WHEN version = 0 THEN ? ELSE title END
+                       title = CASE WHEN version = 0 THEN COALESCE(?, title)
+                                    ELSE title END
                    WHERE id = ? AND version = ?""",
                 (self._timestamp(), title, session_id, expected_version),
             )

@@ -1,8 +1,14 @@
 """API リクエスト/レスポンスの Pydantic スキーマ（型とバリデーション）。"""
 
 from enum import Enum
+from typing import Annotated, TypeAlias
+from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
+
+SessionID: TypeAlias = (
+    Annotated[str, StringConstraints(pattern=r"^[0-7][0-9A-HJKMNP-TV-Z]{25}$")] | UUID
+)
 
 
 class ChatRole(str, Enum):

@@ -1,31 +1,32 @@
 """Chat sessions with file-backed history and SSE responses."""
 
+import asyncio
 import json
 import logging
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from uuid import UUID
 
-from chat import create_chat_model, stream_chat
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import StreamingResponse
 from langchain_core.language_models import BaseChatModel
+
+from chat import create_chat_model, generate_session_title, stream_chat
+from config import load_config
 from schemas import (
     ChatMessage,
     ChatRequest,
     ChatRole,
     SessionDetail,
+    SessionID,
     SessionSummary,
     SessionTurnRequest,
 )
 from sessions import SessionConflict, SessionStore
-
-from config import load_config
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -59,7 +60,7 @@ app.add_middleware(
 async def sse_chat_stream(
     model: BaseChatModel,
     messages: list[ChatMessage],
-    save: Callable[[str], Awaitable[None]] | None,
+    save: Callable[[str], Awaitable[str | None]] | None,
 ) -> AsyncIterator[str]:
     try:
         yield ": stream start\n\n"
@@ -73,7 +74,9 @@ async def sse_chat_stream(
             if not answer.strip():
                 yield f"data: {json.dumps({'error': '応答が空でした。もう一度お試しください。'})}\n\n"
                 return
-            await save(answer)
+            title = await save(answer)
+            if title is not None:
+                yield f"data: {json.dumps({'title': title})}\n\n"
         yield "data: [DONE]\n\n"
     except SessionConflict:
         yield f"data: {json.dumps({'error': CONFLICT})}\n\n"
@@ -96,7 +99,7 @@ async def sse_chat_stream(
 def stream_response(
     model: BaseChatModel,
     messages: list[ChatMessage],
-    save: Callable[[str], Awaitable[None]] | None = None,
+    save: Callable[[str], Awaitable[str | None]] | None = None,
 ) -> StreamingResponse:
     return StreamingResponse(
         sse_chat_stream(model, messages, save),
@@ -123,7 +126,7 @@ def create_session(request: Request) -> SessionSummary:
 
 
 @app.get("/sessions/{session_id}")
-def get_session(request: Request, session_id: UUID) -> SessionDetail:
+def get_session(request: Request, session_id: SessionID) -> SessionDetail:
     session = request.app.state.sessions.get(str(session_id))
     if session is None:
         raise HTTPException(status_code=404, detail="会話が見つかりません。")
@@ -132,7 +135,7 @@ def get_session(request: Request, session_id: UUID) -> SessionDetail:
 
 @app.post("/sessions/{session_id}/messages")
 async def add_turn(
-    request: Request, session_id: UUID, body: SessionTurnRequest
+    request: Request, session_id: SessionID, body: SessionTurnRequest
 ) -> StreamingResponse:
     content = body.content.strip()
     if not content:
@@ -144,10 +147,24 @@ async def add_turn(
     if session.version != body.expected_version:
         raise HTTPException(status_code=409, detail=CONFLICT)
 
-    async def save(answer: str) -> None:
+    model = request.app.state.chat_model
+
+    async def save(answer: str) -> str | None:
+        title = None
+        if session.version == 0:
+            try:
+                generated_title = await asyncio.wait_for(
+                    generate_session_title(model, content), timeout=5
+                )
+                title = generated_title or None
+            except Exception as error:  # noqa: BLE001 - Title generation is optional.
+                logger.warning(
+                    "Session title generation failed: %s", type(error).__name__
+                )
         await run_in_threadpool(
-            store.append_turn, session.id, session.version, content, answer
+            store.append_turn, session.id, session.version, content, answer, title=title
         )
+        return title
 
     messages = [*session.messages, ChatMessage(role=ChatRole.USER, content=content)]
-    return stream_response(request.app.state.chat_model, messages, save)
+    return stream_response(model, messages, save)

@@ -35,6 +35,7 @@ async function streamReply(
   const decoder = new TextDecoder();
   let buffer = "";
   let reply = "";
+  let title: string | undefined;
   try {
     while (true) {
       const { done, value } = await reader.read();
@@ -45,9 +46,14 @@ async function streamReply(
       for (const line of lines) {
         if (!line.startsWith("data: ")) continue;
         const data = line.slice(6);
-        if (data === "[DONE]") return reply;
-        const event = JSON.parse(data) as { content?: string; error?: string };
+        if (data === "[DONE]") return { reply, title };
+        const event = JSON.parse(data) as {
+          content?: string;
+          error?: string;
+          title?: string;
+        };
         if (event.error) throw new Error(event.error);
+        if (typeof event.title === "string") title = event.title;
         if (typeof event.content === "string") {
           reply += event.content;
           update(reply);
@@ -173,13 +179,10 @@ export default function ChatPage() {
           expected_version: session.version,
         }),
       });
-      const reply = await streamReply(response, setStreamingContent);
+      const { reply, title } = await streamReply(response, setStreamingContent);
       const updated: Session = {
         ...session,
-        title:
-          session.version === 0
-            ? Array.from(text.replace(/\s+/g, " ")).slice(0, 60).join("")
-            : session.title,
+        title: title ?? session.title,
         version: session.version + 1,
         messages: [
           ...session.messages,

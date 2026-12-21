@@ -1,3 +1,4 @@
+import json
 import os
 import sqlite3
 import tempfile
@@ -5,10 +6,14 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+from langchain_core.messages import AIMessage
+from ulid import ULID
 
 import main
-from fastapi.testclient import TestClient
 from sessions import SessionConflict, SessionStore
 
 
@@ -23,8 +28,11 @@ class SessionStoreTests(unittest.TestCase):
 
     def test_reopens_file_with_ordered_isolated_sessions(self) -> None:
         other = self.store.create()
-        self.store.append_turn(self.session.id, 0, "一つ目", "回答１")
-        self.store.append_turn(self.session.id, 1, "二つ目", "回答２")
+        self.assertLess(ULID.from_str(self.session.id), ULID.from_str(other.id))
+        self.store.append_turn(
+            self.session.id, 0, "一つ目", "回答１", title="会話の要約"
+        )
+        self.store.append_turn(self.session.id, 1, "二つ目", "回答２", title="別の題名")
         self.store.append_turn(other.id, 0, "別の話", "別の回答")
 
         reopened = SessionStore(self.path)
@@ -32,7 +40,7 @@ class SessionStoreTests(unittest.TestCase):
         session = reopened.get(self.session.id)
         self.assertIsNotNone(session)
         assert session is not None
-        self.assertEqual(session.title, "一つ目")
+        self.assertEqual(session.title, "会話の要約")
         self.assertEqual(session.version, 2)
         self.assertEqual(
             [message.content for message in session.messages],
@@ -48,7 +56,9 @@ class SessionStoreTests(unittest.TestCase):
                    BEGIN SELECT RAISE(ABORT, 'test write failure'); END"""
             )
         with self.assertRaises(sqlite3.IntegrityError):
-            self.store.append_turn(self.session.id, 0, "question", "answer")
+            self.store.append_turn(
+                self.session.id, 0, "question", "answer", title="Generated title"
+            )
         session = self.store.get(self.session.id)
         assert session is not None
         self.assertEqual(session.messages, [])
@@ -75,6 +85,7 @@ class SessionStoreTests(unittest.TestCase):
 class SessionHTTPTests(unittest.TestCase):
     def test_saved_history_is_used_and_failed_reply_is_provisional(self) -> None:
         seen: list[list[str]] = []
+        generate = AsyncMock(return_value=AIMessage(content="  A short\n summary  "))
 
         async def fake_stream(_model, messages):
             seen.append([message.content for message in messages])
@@ -89,10 +100,11 @@ class SessionHTTPTests(unittest.TestCase):
                 os.environ, {"CHAT_DB_PATH": str(Path(directory) / "chat.sqlite3")}
             ),
             patch.object(main, "load_config", return_value={"llm": {}}),
-            patch.object(main, "create_chat_model"),
+            patch.object(main, "create_chat_model") as create_model,
             patch.object(main, "stream_chat", new=fake_stream),
             TestClient(main.app, base_url="http://localhost") as client,
         ):
+            create_model.return_value.ainvoke = generate
             created = client.post("/sessions", json={})
             self.assertEqual(created.status_code, 201)
             session_url = "/sessions/" + created.json()["id"]
@@ -102,6 +114,13 @@ class SessionHTTPTests(unittest.TestCase):
                     json={"content": text, "expected_version": index},
                 )
                 self.assertIn("data: [DONE]", reply.text)
+                titles = [
+                    event["title"]
+                    for line in reply.text.splitlines()
+                    if line.startswith("data: {")
+                    and "title" in (event := json.loads(line[6:]))
+                ]
+                self.assertEqual(titles, ["A short summary"] if index == 0 else [])
             self.assertEqual(seen[1], ["first", "返答です。", "second"])
             failed = client.post(
                 f"{session_url}/messages",
@@ -122,7 +141,29 @@ class SessionHTTPTests(unittest.TestCase):
             self.assertEqual(len(client.get("/sessions").json()), 1)
             saved = client.get(session_url).json()
             self.assertEqual(saved["version"], 2)
+            self.assertEqual(saved["title"], "A short summary")
             self.assertEqual(
                 [message["content"] for message in saved["messages"]],
                 ["first", "返答です。", "second", "返答です。"],
             )
+            generate.assert_awaited_once()
+            self.assertEqual(generate.await_args.args[0][-1].content, "first")
+
+            legacy_id = str(uuid4())
+            empty = client.post("/sessions", json={}).json()
+            with closing(sqlite3.connect(Path(directory) / "chat.sqlite3")) as db, db:
+                db.execute(
+                    "UPDATE sessions SET id = ? WHERE id = ?", (legacy_id, empty["id"])
+                )
+
+            generate.side_effect = RuntimeError("title provider down")
+            legacy_url = f"/sessions/{legacy_id}"
+            self.assertEqual(client.get(legacy_url).status_code, 200)
+            reply = client.post(
+                f"{legacy_url}/messages",
+                json={"content": "first", "expected_version": 0},
+            )
+            self.assertIn("data: [DONE]", reply.text)
+            saved = client.get(legacy_url).json()
+            self.assertEqual(saved["title"], empty["title"])
+            self.assertEqual(saved["version"], 1)
