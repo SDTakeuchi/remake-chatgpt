@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 
 type Message = { role: "user" | "assistant"; content: string };
 type SessionSummary = { id: string; title: string; version: number };
@@ -262,7 +264,13 @@ export default function ChatPage() {
       <div className="messages" role="log" aria-label="メッセージ">
         {active?.messages.map((message, index) => (
           <div key={index} className={`message ${message.role}`}>
-            {message.content}
+            {message.role === "assistant" ? (
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {message.content}
+              </ReactMarkdown>
+            ) : (
+              message.content
+            )}
           </div>
         ))}
         {pending && <div className="message user">{pending}</div>}
@@ -270,7 +278,11 @@ export default function ChatPage() {
           <div className="message loading">AI is thinking...</div>
         )}
         {streamingContent && (
-          <div className="message assistant">{streamingContent}</div>
+          <div className="message assistant">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>
+              {streamingContent}
+            </ReactMarkdown>
+          </div>
         )}
         <div className="scroll-anchor" ref={bottomRef} aria-hidden />
       </div>

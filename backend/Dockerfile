@@ -1,5 +1,5 @@
-# agent-book 準拠: Python 3.10（README 動作確認環境）+ LangChain
-FROM python:3.10-slim
+# StrEnum と固定された依存パッケージに対応する Python を使用
+FROM python:3.12-slim
 
 WORKDIR /app
 

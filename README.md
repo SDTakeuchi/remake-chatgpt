@@ -4,7 +4,7 @@ LLM と対話するシンプルなチャットアプリ（学習用）。
 依存関係のインストール・実行は **Docker 内**で行い、ローカルにパッケージを置かずに動かせます。  
 バックエンドは **Python（FastAPI + LangChain）** で、[agent-book](https://github.com/GenerativeAgents/agent-book)（『LangChain と LangGraph による RAG・AI エージェント［実践］入門』）と同じ技術・パッケージを優先して使用しています。
 
-- **Python 3.10**（agent-book README の動作確認環境）
+- **Python 3.12**（`StrEnum` と依存パッケージに対応）
 - **langchain-core / langchain-openai**（第4・5章と同じバージョン）
 - **pydantic / httpx**（既知のエラー回避のため README 記載のピン）
 - **FastAPI / Uvicorn**（第4章で使用）
